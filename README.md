@@ -8,39 +8,59 @@
 
 ```text
 NguyenChiTho-microservices/
-│
 ├── backend/
-│   ├── menu-service/    (Port: 8081 - MySQL: menu_db)
-│   └── order-service/   (Port: 8082 - SQL Server: order_db)
-│
-├── frontend/
-│   ├── admin/
-│   └── client/
-│
+│   ├── menu-service/          # Port 8081 - MySQL (menu_db)
+│   └── order-service/         # Port 8082 - SQL Server (order_db)
+├── database/
+│   ├── menu_db_seed.sql       # Dữ liệu mẫu MySQL (5 danh mục, 15 món)
+│   └── order_db_seed.sql      # Dữ liệu mẫu SQL Server (8 bàn)
+├── frontend/                  # ReactJS (Vite) - Port 5173 (Client + Admin)
+├── run-menu-service.bat       # Khởi động menu-service
+├── run-order-service.bat      # Khởi động order-service
+├── run-frontend.bat           # Khởi động Frontend ReactJS
 ├── .gitignore
 └── README.md
 ```
 
-## Các Microservices trong Lab 02
+## Các tính năng đã hoàn thành (Lab 02 + Lab 03)
 
-### 1. Menu Service (`menu-service`)
-- **Port:** `8081`
-- **Database:** MySQL (`menu_db`)
-- **Bảng dữ liệu & Entities:**
-  - `categories` (`Category`): Danh mục đồ uống / món ăn
-  - `menu_items` (`MenuItem`): Món nước / đồ uống trong thực đơn
-- **RESTful API Endpoints:**
-  - `GET /api/categories`, `GET /api/categories/{id}`, `POST /api/categories`, `PUT /api/categories/{id}`, `DELETE /api/categories/{id}`
-  - `GET /api/menu-items`, `GET /api/menu-items/{id}`, `POST /api/menu-items`, `PUT /api/menu-items/{id}`, `DELETE /api/menu-items/{id}`
+### 1. Menu Service (`backend/menu-service`, Port `8081`, MySQL `menu_db`)
+- **DTO & Validation:** `CategoryRequest/Response`, `MenuItemRequest/Response` (`jakarta.validation`).
+- **Exception Handling:** `ResourceNotFoundException`, `BadRequestException`, `GlobalExceptionHandler` (`@RestControllerAdvice` trả lỗi 404, 400 validation, 409).
+- **CORS:** `CorsConfig` cấu hình `app.cors.allowed-origins=http://localhost:5173`.
+- **REST API:**
+  - `GET/POST/PUT/DELETE /api/categories`
+  - `GET/POST/PUT/DELETE /api/menu-items` (hỗ trợ lọc `?categoryId=...`)
 
-### 2. Order Service (`order-service`)
-- **Port:** `8082`
-- **Database:** SQL Server (`order_db`)
-- **Bảng dữ liệu & Entities:**
-  - `tables` (`CafeTable`): Bàn trong quán
-  - `orders` (`Order`): Phiếu gọi món / Đơn hàng
-  - `order_items` (`OrderItem`): Chi tiết các món trong phiếu gọi món
-- **RESTful API Endpoints:**
-  - `GET /api/tables`, `GET /api/tables/{id}`, `POST /api/tables`, `PUT /api/tables/{id}`, `DELETE /api/tables/{id}`
-  - `GET /api/orders`, `GET /api/orders/{id}`, `POST /api/orders`, `PUT /api/orders/{id}`, `DELETE /api/orders/{id}`
-  - `GET /api/order-items`, `GET /api/order-items/{id}`, `POST /api/order-items`, `PUT /api/order-items/{id}`, `DELETE /api/order-items/{id}`
+### 2. Order Service (`backend/order-service`, Port `8082`, SQL Server `order_db`)
+- **Giao tiếp Microservices (RestClient):** `MenuClient` gọi sang `menu-service` qua cấu hình `services.menu.url=http://localhost:8081`.
+  - Endpoint thử nghiệm Câu B: `GET /api/orders/menu-item/{id}`
+  - Xử lý lỗi phụ thuộc: `404` khi món không tồn tại tại `menu-service`, `503` khi `menu-service` ngưng hoạt động, `502` khi lỗi bất ngờ.
+- **Đặt món giao dịch (`@Transactional` - Câu C):** `POST /api/orders` tự động gọi `MenuClient` lấy giá mới nhất, kiểm tra còn món, tính `subTotal` và `totalAmount`, cập nhật trạng thái bàn sang `OCCUPIED`.
+- **REST API:**
+  - `GET/POST/PUT/DELETE /api/tables`
+  - `GET/POST/PUT/DELETE /api/orders`, `PATCH /api/orders/{id}/status`, `GET /api/orders/menu-item/{id}`
+  - `GET/POST/PUT/DELETE /api/order-items`
+
+### 3. Frontend ReactJS (`frontend/`, Port `5173`)
+- **Client (`/`, `/menu`, `/order-success`):** Xem thực đơn, lọc theo danh mục, tìm kiếm, thêm vào phiếu gọi món (giỏ hàng), chọn bàn/mang đi, gửi đặt món sang `order-service`.
+- **Admin (`/admin`, `/admin/categories`, `/admin/menu-items`, `/admin/tables`, `/admin/orders`):** Tổng quan doanh thu/số liệu, CRUD đầy đủ Danh mục, Thực đơn, Bàn, Phiếu gọi món (đổi trạng thái, xem chi tiết), hiển thị lỗi Validation từ Backend.
+
+## Hướng dẫn chạy hệ thống
+
+1. **Khởi động Database:** Bật MySQL (XAMPP) và SQL Server (`MSSQLSERVER`).
+2. **Nạp dữ liệu mẫu (nếu cần):**
+   ```powershell
+   Get-Content -Raw -Encoding UTF8 database\menu_db_seed.sql | C:\xampp\mysql\bin\mysql.exe -u root --default-character-set=utf8mb4
+   sqlcmd -S localhost -U sa -P 123456 -f 65001 -i database\order_db_seed.sql
+   ```
+3. **Chạy 2 Microservices:** Nhấp đúp `run-menu-service.bat` (8081) và `run-order-service.bat` (8082).
+4. **Chạy Frontend:** Nhấp đúp `run-frontend.bat` hoặc chạy:
+   ```powershell
+   cd frontend
+   npm install
+   npm run dev
+   ```
+   Truy cập:
+   - Khách hàng: `http://localhost:5173`
+   - Quản trị Admin: `http://localhost:5173/admin`
