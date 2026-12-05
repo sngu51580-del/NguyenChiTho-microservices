@@ -1,6 +1,8 @@
 package com.example.orderservice.controller;
 
-import com.example.orderservice.entity.OrderItem;
+import com.example.orderservice.dto.OrderItemCreateRequest;
+import com.example.orderservice.dto.OrderItemResponse;
+import com.example.orderservice.dto.OrderItemUpdateRequest;
 import com.example.orderservice.service.OrderItemService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -13,35 +15,35 @@ import java.util.List;
 @RequestMapping("/api/order-items")
 public class OrderItemController {
 
-    private final OrderItemService service;
+    private final OrderItemService orderItemService;
 
-    public OrderItemController(OrderItemService service) {
-        this.service = service;
+    public OrderItemController(OrderItemService orderItemService) {
+        this.orderItemService = orderItemService;
     }
 
     @GetMapping
-    public List<OrderItem> getAll() {
-        return service.getAll();
+    public List<OrderItemResponse> getAll(@RequestParam(required = false) Long orderId) {
+        return orderItemService.getAll(orderId);
     }
 
     @GetMapping("/{id}")
-    public OrderItem getById(@PathVariable Long id) {
-        return service.getById(id);
+    public OrderItemResponse getById(@PathVariable Long id) {
+        return orderItemService.getById(id);
     }
 
     @PostMapping
-    public ResponseEntity<OrderItem> create(@Valid @RequestBody OrderItem item) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.create(item));
+    public ResponseEntity<OrderItemResponse> create(@Valid @RequestBody OrderItemCreateRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(orderItemService.create(request));
     }
 
     @PutMapping("/{id}")
-    public OrderItem update(@PathVariable Long id, @Valid @RequestBody OrderItem item) {
-        return service.update(id, item);
+    public OrderItemResponse update(@PathVariable Long id, @Valid @RequestBody OrderItemUpdateRequest request) {
+        return orderItemService.update(id, request);
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
-        service.delete(id);
+        orderItemService.delete(id);
         return ResponseEntity.noContent().build();
     }
 }

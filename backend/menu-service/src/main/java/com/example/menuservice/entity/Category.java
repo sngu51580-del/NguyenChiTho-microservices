@@ -24,7 +24,7 @@ public class Category {
     private Boolean active = true;
 
     @JsonIgnore
-    @OneToMany(mappedBy = "category", cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "category")
     private List<MenuItem> menuItems;
 
     public Category() {

@@ -1,12 +1,15 @@
 package com.example.menuservice.service;
 
+import com.example.menuservice.dto.MenuItemRequest;
+import com.example.menuservice.dto.MenuItemResponse;
 import com.example.menuservice.entity.Category;
 import com.example.menuservice.entity.MenuItem;
+import com.example.menuservice.exception.BadRequestException;
+import com.example.menuservice.exception.ResourceNotFoundException;
 import com.example.menuservice.repository.CategoryRepository;
 import com.example.menuservice.repository.MenuItemRepository;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -21,46 +24,71 @@ public class MenuItemService {
         this.categoryRepository = categoryRepository;
     }
 
-    public List<MenuItem> getAll() {
-        return repository.findAll();
+    private MenuItemResponse toResponse(MenuItem item) {
+        Category category = item.getCategory();
+        return new MenuItemResponse(
+                item.getId(),
+                item.getName(),
+                item.getDescription(),
+                item.getPrice(),
+                item.getImageUrl(),
+                item.getAvailable(),
+                category == null ? null : category.getId(),
+                category == null ? null : category.getName()
+        );
     }
 
-    public MenuItem getById(Long id) {
+    private MenuItem findEntity(Long id) {
         return repository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy món với ID: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy món: " + id));
     }
 
-    public MenuItem create(MenuItem menuItem) {
-        if (menuItem.getAvailable() == null) {
-            menuItem.setAvailable(true);
-        }
-        if (menuItem.getCategory() != null && menuItem.getCategory().getId() != null) {
-            Category category = categoryRepository.findById(menuItem.getCategory().getId())
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Không tồn tại danh mục với ID: " + menuItem.getCategory().getId()));
-            menuItem.setCategory(category);
-        }
-        return repository.save(menuItem);
+    private Category findCategory(Long categoryId) {
+        return categoryRepository.findById(categoryId)
+                .orElseThrow(() -> new BadRequestException("Danh mục không tồn tại: " + categoryId));
     }
 
-    public MenuItem update(Long id, MenuItem updatedItem) {
-        MenuItem existing = getById(id);
-        existing.setName(updatedItem.getName());
-        existing.setDescription(updatedItem.getDescription());
-        existing.setPrice(updatedItem.getPrice());
-        existing.setImageUrl(updatedItem.getImageUrl());
-        if (updatedItem.getAvailable() != null) {
-            existing.setAvailable(updatedItem.getAvailable());
-        }
-        if (updatedItem.getCategory() != null && updatedItem.getCategory().getId() != null) {
-            Category category = categoryRepository.findById(updatedItem.getCategory().getId())
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Không tồn tại danh mục với ID: " + updatedItem.getCategory().getId()));
-            existing.setCategory(category);
-        }
-        return repository.save(existing);
+    public List<MenuItemResponse> getAll(Long categoryId) {
+        List<MenuItem> items = categoryId == null
+                ? repository.findAll()
+                : repository.findByCategoryId(categoryId);
+        return items.stream()
+                .map(this::toResponse)
+                .toList();
     }
 
+    public MenuItemResponse getById(Long id) {
+        return toResponse(findEntity(id));
+    }
+
+    private void apply(MenuItem item, MenuItemRequest request) {
+        item.setName(request.name().trim());
+        item.setDescription(request.description());
+        item.setPrice(request.price());
+        item.setImageUrl(request.imageUrl());
+        item.setCategory(findCategory(request.categoryId()));
+    }
+
+    @Transactional
+    public MenuItemResponse create(MenuItemRequest request) {
+        MenuItem item = new MenuItem();
+        apply(item, request);
+        item.setAvailable(request.available() == null ? Boolean.TRUE : request.available());
+        return toResponse(repository.save(item));
+    }
+
+    @Transactional
+    public MenuItemResponse update(Long id, MenuItemRequest request) {
+        MenuItem item = findEntity(id);
+        apply(item, request);
+        if (request.available() != null) {
+            item.setAvailable(request.available());
+        }
+        return toResponse(repository.save(item));
+    }
+
+    @Transactional
     public void delete(Long id) {
-        MenuItem existing = getById(id);
-        repository.delete(existing);
+        repository.delete(findEntity(id));
     }
 }

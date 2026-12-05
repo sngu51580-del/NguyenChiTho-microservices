@@ -26,7 +26,7 @@ public class CafeTable {
     private String status = "AVAILABLE"; // AVAILABLE, OCCUPIED, RESERVED
 
     @JsonIgnore
-    @OneToMany(mappedBy = "table", cascade = CascadeType.ALL)
+    @OneToMany(mappedBy = "table")
     private List<Order> orders;
 
     public CafeTable() {

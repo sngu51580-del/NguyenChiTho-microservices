@@ -1,6 +1,6 @@
 package com.example.orderservice.controller;
 
-import com.example.orderservice.entity.Order;
+import com.example.orderservice.dto.*;
 import com.example.orderservice.service.OrderService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -13,35 +13,47 @@ import java.util.List;
 @RequestMapping("/api/orders")
 public class OrderController {
 
-    private final OrderService service;
+    private final OrderService orderService;
 
-    public OrderController(OrderService service) {
-        this.service = service;
+    public OrderController(OrderService orderService) {
+        this.orderService = orderService;
+    }
+
+    // Câu B: Endpoint gọi sang Menu Service để lấy thông tin 1 món
+    @GetMapping("/menu-item/{id}")
+    public MenuItemResponse getMenuItem(@PathVariable Long id) {
+        return orderService.getMenuItemFromMenuService(id);
     }
 
     @GetMapping
-    public List<Order> getAll() {
-        return service.getAll();
+    public List<OrderResponse> getAll() {
+        return orderService.getAll();
     }
 
     @GetMapping("/{id}")
-    public Order getById(@PathVariable Long id) {
-        return service.getById(id);
+    public OrderResponse getById(@PathVariable Long id) {
+        return orderService.getById(id);
     }
 
+    // Câu C: Tạo phiếu gọi món mới (gọi MenuClient lấy giá + @Transactional)
     @PostMapping
-    public ResponseEntity<Order> create(@Valid @RequestBody Order order) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.create(order));
+    public ResponseEntity<OrderResponse> create(@Valid @RequestBody OrderRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(orderService.createOrder(request));
     }
 
     @PutMapping("/{id}")
-    public Order update(@PathVariable Long id, @Valid @RequestBody Order order) {
-        return service.update(id, order);
+    public OrderResponse update(@PathVariable Long id, @Valid @RequestBody OrderUpdateRequest request) {
+        return orderService.update(id, request);
+    }
+
+    @PatchMapping("/{id}/status")
+    public OrderResponse updateStatus(@PathVariable Long id, @Valid @RequestBody OrderStatusRequest request) {
+        return orderService.updateStatus(id, request);
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
-        service.delete(id);
+        orderService.delete(id);
         return ResponseEntity.noContent().build();
     }
 }

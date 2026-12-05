@@ -1,6 +1,7 @@
 package com.example.orderservice.controller;
 
-import com.example.orderservice.entity.CafeTable;
+import com.example.orderservice.dto.TableRequest;
+import com.example.orderservice.dto.TableResponse;
 import com.example.orderservice.service.CafeTableService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -13,35 +14,35 @@ import java.util.List;
 @RequestMapping("/api/tables")
 public class CafeTableController {
 
-    private final CafeTableService service;
+    private final CafeTableService cafeTableService;
 
-    public CafeTableController(CafeTableService service) {
-        this.service = service;
+    public CafeTableController(CafeTableService cafeTableService) {
+        this.cafeTableService = cafeTableService;
     }
 
     @GetMapping
-    public List<CafeTable> getAll() {
-        return service.getAll();
+    public List<TableResponse> getAll() {
+        return cafeTableService.getAll();
     }
 
     @GetMapping("/{id}")
-    public CafeTable getById(@PathVariable Long id) {
-        return service.getById(id);
+    public TableResponse getById(@PathVariable Long id) {
+        return cafeTableService.getById(id);
     }
 
     @PostMapping
-    public ResponseEntity<CafeTable> create(@Valid @RequestBody CafeTable table) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.create(table));
+    public ResponseEntity<TableResponse> create(@Valid @RequestBody TableRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(cafeTableService.create(request));
     }
 
     @PutMapping("/{id}")
-    public CafeTable update(@PathVariable Long id, @Valid @RequestBody CafeTable table) {
-        return service.update(id, table);
+    public TableResponse update(@PathVariable Long id, @Valid @RequestBody TableRequest request) {
+        return cafeTableService.update(id, request);
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
-        service.delete(id);
+        cafeTableService.delete(id);
         return ResponseEntity.noContent().build();
     }
 }

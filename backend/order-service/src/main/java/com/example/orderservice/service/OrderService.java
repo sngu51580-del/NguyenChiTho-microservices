@@ -1,13 +1,17 @@
 package com.example.orderservice.service;
 
+import com.example.orderservice.client.MenuClient;
+import com.example.orderservice.dto.*;
 import com.example.orderservice.entity.CafeTable;
 import com.example.orderservice.entity.Order;
 import com.example.orderservice.entity.OrderItem;
+import com.example.orderservice.exception.BadRequestException;
+import com.example.orderservice.exception.ResourceNotFoundException;
 import com.example.orderservice.repository.CafeTableRepository;
 import com.example.orderservice.repository.OrderRepository;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.HttpClientErrorException;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -16,81 +20,183 @@ import java.util.List;
 @Service
 public class OrderService {
 
-    private final OrderRepository repository;
-    private final CafeTableRepository tableRepository;
+    private final OrderRepository orderRepository;
+    private final CafeTableRepository cafeTableRepository;
+    private final MenuClient menuClient;
 
-    public OrderService(OrderRepository repository, CafeTableRepository tableRepository) {
-        this.repository = repository;
-        this.tableRepository = tableRepository;
+    public OrderService(
+            OrderRepository orderRepository,
+            CafeTableRepository cafeTableRepository,
+            MenuClient menuClient
+    ) {
+        this.orderRepository = orderRepository;
+        this.cafeTableRepository = cafeTableRepository;
+        this.menuClient = menuClient;
     }
 
-    public List<Order> getAll() {
-        return repository.findAll();
+    /**
+     * Endpoint thử nghiệm giao tiếp sang Menu Service (Câu B).
+     */
+    public MenuItemResponse getMenuItemFromMenuService(Long menuItemId) {
+        return menuClient.getById(menuItemId);
     }
 
-    public Order getById(Long id) {
-        return repository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy phiếu gọi món với ID: " + id));
+    @Transactional(readOnly = true)
+    public List<OrderResponse> getAll() {
+        return orderRepository.findAllByOrderByOrderTimeDesc().stream()
+                .map(this::toResponse)
+                .toList();
     }
 
-    public Order create(Order order) {
-        if (order.getOrderTime() == null) {
-            order.setOrderTime(LocalDateTime.now());
-        }
-        if (order.getStatus() == null || order.getStatus().isBlank()) {
-            order.setStatus("PENDING");
-        }
-        if (order.getTable() != null && order.getTable().getId() != null) {
-            CafeTable table = tableRepository.findById(order.getTable().getId())
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Không tồn tại bàn với ID: " + order.getTable().getId()));
+    @Transactional(readOnly = true)
+    public OrderResponse getById(Long id) {
+        Order order = orderRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu gọi món có id: " + id));
+        return toResponse(order);
+    }
+
+    /**
+     * Tạo phiếu gọi món mới (Câu C):
+     * - Gọi MenuClient lấy thông tin món và đơn giá mới nhất từ menu-service
+     * - Tính thành tiền từng món và tổng tiền phiếu
+     * - Lưu Order và danh sách OrderItem trong 1 giao dịch (@Transactional)
+     */
+    @Transactional
+    public OrderResponse createOrder(OrderRequest request) {
+        Order order = new Order();
+        order.setCustomerName(request.customerName() != null ? request.customerName().trim() : null);
+        order.setNote(request.note() != null ? request.note().trim() : null);
+        order.setOrderTime(LocalDateTime.now());
+        order.setStatus("PENDING");
+
+        CafeTable table = null;
+        if (request.tableId() != null) {
+            table = cafeTableRepository.findById(request.tableId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bàn có id: " + request.tableId()));
             order.setTable(table);
         }
 
-        BigDecimal total = BigDecimal.ZERO;
-        if (order.getOrderItems() != null && !order.getOrderItems().isEmpty()) {
-            for (OrderItem item : order.getOrderItems()) {
-                item.setOrder(order);
-                if (item.getQuantity() == null || item.getQuantity() < 1) {
-                    item.setQuantity(1);
-                }
-                if (item.getUnitPrice() != null) {
-                    BigDecimal subTotal = item.getUnitPrice().multiply(BigDecimal.valueOf(item.getQuantity()));
-                    item.setSubTotal(subTotal);
-                    total = total.add(subTotal);
-                }
+        BigDecimal totalAmount = BigDecimal.ZERO;
+
+        for (OrderItemRequest itemReq : request.items()) {
+            MenuItemResponse menuItem;
+            try {
+                menuItem = menuClient.getById(itemReq.menuItemId());
+            } catch (HttpClientErrorException.NotFound ex) {
+                throw new ResourceNotFoundException("Không tìm thấy món có id: " + itemReq.menuItemId());
             }
-            order.setTotalAmount(total);
-        } else if (order.getTotalAmount() == null) {
-            order.setTotalAmount(BigDecimal.ZERO);
+
+            if (menuItem == null) {
+                throw new ResourceNotFoundException("Không tìm thấy món có id: " + itemReq.menuItemId());
+            }
+            if (Boolean.FALSE.equals(menuItem.available())) {
+                throw new BadRequestException("Món '" + menuItem.name() + "' hiện đang tạm hết");
+            }
+
+            BigDecimal unitPrice = menuItem.price();
+            BigDecimal subTotal = unitPrice.multiply(BigDecimal.valueOf(itemReq.quantity()));
+
+            OrderItem item = new OrderItem();
+            item.setOrder(order);
+            item.setMenuItemId(menuItem.id());
+            item.setMenuItemName(menuItem.name());
+            item.setQuantity(itemReq.quantity());
+            item.setUnitPrice(unitPrice);
+            item.setSubTotal(subTotal);
+            item.setNote(itemReq.note() != null ? itemReq.note().trim() : null);
+
+            order.getOrderItems().add(item);
+            totalAmount = totalAmount.add(subTotal);
         }
 
-        return repository.save(order);
+        order.setTotalAmount(totalAmount);
+
+        if (table != null) {
+            table.setStatus("OCCUPIED");
+            cafeTableRepository.save(table);
+        }
+
+        Order saved = orderRepository.save(order);
+        return toResponse(saved);
     }
 
-    public Order update(Long id, Order updatedOrder) {
-        Order existing = getById(id);
-        if (updatedOrder.getCustomerName() != null) {
-            existing.setCustomerName(updatedOrder.getCustomerName());
+    @Transactional
+    public OrderResponse update(Long id, OrderUpdateRequest request) {
+        Order existing = orderRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu gọi món có id: " + id));
+
+        if (request.tableId() != null) {
+            CafeTable newTable = cafeTableRepository.findById(request.tableId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bàn có id: " + request.tableId()));
+            existing.setTable(newTable);
+        } else {
+            existing.setTable(null);
         }
-        if (updatedOrder.getStatus() != null && !updatedOrder.getStatus().isBlank()) {
-            existing.setStatus(updatedOrder.getStatus());
-        }
-        if (updatedOrder.getNote() != null) {
-            existing.setNote(updatedOrder.getNote());
-        }
-        if (updatedOrder.getTotalAmount() != null) {
-            existing.setTotalAmount(updatedOrder.getTotalAmount());
-        }
-        if (updatedOrder.getTable() != null && updatedOrder.getTable().getId() != null) {
-            CafeTable table = tableRepository.findById(updatedOrder.getTable().getId())
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Không tồn tại bàn với ID: " + updatedOrder.getTable().getId()));
-            existing.setTable(table);
-        }
-        return repository.save(existing);
+
+        existing.setCustomerName(request.customerName() != null ? request.customerName().trim() : null);
+        existing.setNote(request.note() != null ? request.note().trim() : null);
+
+        return toResponse(orderRepository.save(existing));
     }
 
+    @Transactional
+    public OrderResponse updateStatus(Long id, OrderStatusRequest request) {
+        Order existing = orderRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu gọi món có id: " + id));
+
+        String newStatus = request.status();
+        existing.setStatus(newStatus);
+
+        if (existing.getTable() != null) {
+            CafeTable table = existing.getTable();
+            if ("COMPLETED".equals(newStatus) || "CANCELLED".equals(newStatus)) {
+                table.setStatus("AVAILABLE");
+                cafeTableRepository.save(table);
+            } else if ("PENDING".equals(newStatus) || "CONFIRMED".equals(newStatus)) {
+                table.setStatus("OCCUPIED");
+                cafeTableRepository.save(table);
+            }
+        }
+
+        return toResponse(orderRepository.save(existing));
+    }
+
+    @Transactional
     public void delete(Long id) {
-        Order existing = getById(id);
-        repository.delete(existing);
+        Order existing = orderRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu gọi món có id: " + id));
+        if (existing.getTable() != null) {
+            CafeTable table = existing.getTable();
+            table.setStatus("AVAILABLE");
+            cafeTableRepository.save(table);
+        }
+        orderRepository.delete(existing);
+    }
+
+    private OrderResponse toResponse(Order order) {
+        List<OrderItemResponse> itemResponses = order.getOrderItems().stream()
+                .map(item -> new OrderItemResponse(
+                        item.getId(),
+                        order.getId(),
+                        item.getMenuItemId(),
+                        item.getMenuItemName(),
+                        item.getQuantity(),
+                        item.getUnitPrice(),
+                        item.getSubTotal(),
+                        item.getNote()
+                ))
+                .toList();
+
+        return new OrderResponse(
+                order.getId(),
+                order.getTable() != null ? order.getTable().getId() : null,
+                order.getTable() != null ? order.getTable().getTableNumber() : null,
+                order.getCustomerName(),
+                order.getOrderTime(),
+                order.getTotalAmount(),
+                order.getStatus(),
+                order.getNote(),
+                itemResponses
+        );
     }
 }

@@ -1,10 +1,14 @@
 package com.example.menuservice.service;
 
+import com.example.menuservice.dto.CategoryRequest;
+import com.example.menuservice.dto.CategoryResponse;
 import com.example.menuservice.entity.Category;
+import com.example.menuservice.exception.BadRequestException;
+import com.example.menuservice.exception.ResourceNotFoundException;
 import com.example.menuservice.repository.CategoryRepository;
-import org.springframework.http.HttpStatus;
+import com.example.menuservice.repository.MenuItemRepository;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -12,39 +16,65 @@ import java.util.List;
 public class CategoryService {
 
     private final CategoryRepository repository;
+    private final MenuItemRepository menuItemRepository;
 
-    public CategoryService(CategoryRepository repository) {
+    public CategoryService(CategoryRepository repository, MenuItemRepository menuItemRepository) {
         this.repository = repository;
+        this.menuItemRepository = menuItemRepository;
     }
 
-    public List<Category> getAll() {
-        return repository.findAll();
+    private CategoryResponse toResponse(Category category) {
+        return new CategoryResponse(
+                category.getId(),
+                category.getName(),
+                category.getDescription(),
+                category.getActive(),
+                menuItemRepository.countByCategoryId(category.getId())
+        );
     }
 
-    public Category getById(Long id) {
+    private Category findEntity(Long id) {
         return repository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy danh mục với ID: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục: " + id));
     }
 
-    public Category create(Category category) {
-        if (category.getActive() == null) {
-            category.setActive(true);
+    public List<CategoryResponse> getAll() {
+        return repository.findAll()
+                .stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
+    public CategoryResponse getById(Long id) {
+        return toResponse(findEntity(id));
+    }
+
+    @Transactional
+    public CategoryResponse create(CategoryRequest request) {
+        Category category = new Category();
+        category.setName(request.name().trim());
+        category.setDescription(request.description());
+        category.setActive(request.active() == null ? Boolean.TRUE : request.active());
+        return toResponse(repository.save(category));
+    }
+
+    @Transactional
+    public CategoryResponse update(Long id, CategoryRequest request) {
+        Category category = findEntity(id);
+        category.setName(request.name().trim());
+        category.setDescription(request.description());
+        if (request.active() != null) {
+            category.setActive(request.active());
         }
-        return repository.save(category);
+        return toResponse(repository.save(category));
     }
 
-    public Category update(Long id, Category updatedCategory) {
-        Category existing = getById(id);
-        existing.setName(updatedCategory.getName());
-        existing.setDescription(updatedCategory.getDescription());
-        if (updatedCategory.getActive() != null) {
-            existing.setActive(updatedCategory.getActive());
-        }
-        return repository.save(existing);
-    }
-
+    @Transactional
     public void delete(Long id) {
-        Category existing = getById(id);
-        repository.delete(existing);
+        Category category = findEntity(id);
+        if (menuItemRepository.countByCategoryId(id) > 0) {
+            throw new BadRequestException("Không thể xóa danh mục đang có món. Hãy xóa hoặc chuyển các món sang danh mục khác trước.");
+        }
+        repository.delete(category);
     }
 }

@@ -1,55 +1,82 @@
 package com.example.orderservice.service;
 
+import com.example.orderservice.dto.TableRequest;
+import com.example.orderservice.dto.TableResponse;
 import com.example.orderservice.entity.CafeTable;
+import com.example.orderservice.exception.BadRequestException;
+import com.example.orderservice.exception.ResourceNotFoundException;
 import com.example.orderservice.repository.CafeTableRepository;
-import org.springframework.http.HttpStatus;
+import com.example.orderservice.repository.OrderRepository;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
 @Service
 public class CafeTableService {
 
-    private final CafeTableRepository repository;
+    private final CafeTableRepository cafeTableRepository;
+    private final OrderRepository orderRepository;
 
-    public CafeTableService(CafeTableRepository repository) {
-        this.repository = repository;
+    public CafeTableService(CafeTableRepository cafeTableRepository, OrderRepository orderRepository) {
+        this.cafeTableRepository = cafeTableRepository;
+        this.orderRepository = orderRepository;
     }
 
-    public List<CafeTable> getAll() {
-        return repository.findAll();
+    @Transactional(readOnly = true)
+    public List<TableResponse> getAll() {
+        return cafeTableRepository.findAll().stream()
+                .map(this::toResponse)
+                .toList();
     }
 
-    public CafeTable getById(Long id) {
-        return repository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy bàn với ID: " + id));
+    @Transactional(readOnly = true)
+    public TableResponse getById(Long id) {
+        CafeTable table = cafeTableRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bàn có id: " + id));
+        return toResponse(table);
     }
 
-    public CafeTable create(CafeTable table) {
-        if (table.getCapacity() == null) {
-            table.setCapacity(4);
+    @Transactional
+    public TableResponse create(TableRequest request) {
+        CafeTable table = new CafeTable();
+        table.setTableNumber(request.tableNumber().trim());
+        table.setCapacity(request.capacity());
+        table.setStatus(request.status() != null && !request.status().isBlank()
+                ? request.status()
+                : "AVAILABLE");
+        return toResponse(cafeTableRepository.save(table));
+    }
+
+    @Transactional
+    public TableResponse update(Long id, TableRequest request) {
+        CafeTable existing = cafeTableRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bàn có id: " + id));
+        existing.setTableNumber(request.tableNumber().trim());
+        existing.setCapacity(request.capacity());
+        if (request.status() != null && !request.status().isBlank()) {
+            existing.setStatus(request.status());
         }
-        if (table.getStatus() == null || table.getStatus().isBlank()) {
-            table.setStatus("AVAILABLE");
-        }
-        return repository.save(table);
+        return toResponse(cafeTableRepository.save(existing));
     }
 
-    public CafeTable update(Long id, CafeTable updatedTable) {
-        CafeTable existing = getById(id);
-        existing.setTableNumber(updatedTable.getTableNumber());
-        if (updatedTable.getCapacity() != null) {
-            existing.setCapacity(updatedTable.getCapacity());
-        }
-        if (updatedTable.getStatus() != null && !updatedTable.getStatus().isBlank()) {
-            existing.setStatus(updatedTable.getStatus());
-        }
-        return repository.save(existing);
-    }
-
+    @Transactional
     public void delete(Long id) {
-        CafeTable existing = getById(id);
-        repository.delete(existing);
+        if (!cafeTableRepository.existsById(id)) {
+            throw new ResourceNotFoundException("Không tìm thấy bàn có id: " + id);
+        }
+        if (orderRepository.existsByTableId(id)) {
+            throw new BadRequestException("Không thể xóa bàn đang có phiếu gọi món liên kết");
+        }
+        cafeTableRepository.deleteById(id);
+    }
+
+    private TableResponse toResponse(CafeTable table) {
+        return new TableResponse(
+                table.getId(),
+                table.getTableNumber(),
+                table.getCapacity(),
+                table.getStatus()
+        );
     }
 }

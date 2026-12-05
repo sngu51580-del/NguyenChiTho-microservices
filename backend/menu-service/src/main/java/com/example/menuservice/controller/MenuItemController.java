@@ -1,6 +1,7 @@
 package com.example.menuservice.controller;
 
-import com.example.menuservice.entity.MenuItem;
+import com.example.menuservice.dto.MenuItemRequest;
+import com.example.menuservice.dto.MenuItemResponse;
 import com.example.menuservice.service.MenuItemService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -19,24 +20,26 @@ public class MenuItemController {
         this.service = service;
     }
 
+    // GET /api/menu-items            -> tất cả món
+    // GET /api/menu-items?categoryId=1 -> lọc theo danh mục
     @GetMapping
-    public List<MenuItem> getAll() {
-        return service.getAll();
+    public List<MenuItemResponse> getAll(@RequestParam(required = false) Long categoryId) {
+        return service.getAll(categoryId);
     }
 
     @GetMapping("/{id}")
-    public MenuItem getById(@PathVariable Long id) {
+    public MenuItemResponse getById(@PathVariable Long id) {
         return service.getById(id);
     }
 
     @PostMapping
-    public ResponseEntity<MenuItem> create(@Valid @RequestBody MenuItem menuItem) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.create(menuItem));
+    public ResponseEntity<MenuItemResponse> create(@Valid @RequestBody MenuItemRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.create(request));
     }
 
     @PutMapping("/{id}")
-    public MenuItem update(@PathVariable Long id, @Valid @RequestBody MenuItem menuItem) {
-        return service.update(id, menuItem);
+    public MenuItemResponse update(@PathVariable Long id, @Valid @RequestBody MenuItemRequest request) {
+        return service.update(id, request);
     }
 
     @DeleteMapping("/{id}")
