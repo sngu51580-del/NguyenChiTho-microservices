@@ -4,6 +4,12 @@ import { categoryService } from '../../services/categoryService';
 import { menuItemService } from '../../services/menuItemService';
 import { formatCurrency } from '../../services/api';
 
+const FALLBACK_IMG =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="240" viewBox="0 0 400 240"><rect width="400" height="240" fill="#efe6dd"/><text x="50%" y="48%" dominant-baseline="middle" text-anchor="middle" font-size="56">☕</text><text x="50%" y="74%" dominant-baseline="middle" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="16" fill="#6f4e37">Thọ Cafe &amp; Tea</text></svg>'
+  );
+
 export default function HomePage() {
   const [categories, setCategories] = useState([]);
   const [featured, setFeatured] = useState([]);
@@ -70,7 +76,14 @@ export default function HomePage() {
         <div className="menu-grid">
           {featured.map((item) => (
             <div key={item.id} className="menu-card">
-              <img src={item.imageUrl} alt={item.name} />
+              <img
+                src={item.imageUrl || FALLBACK_IMG}
+                alt={item.name}
+                onError={(e) => {
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.src = FALLBACK_IMG;
+                }}
+              />
               <div className="menu-card-body">
                 <div className="menu-card-title">{item.name}</div>
                 <p className="menu-card-desc">{item.description}</p>
