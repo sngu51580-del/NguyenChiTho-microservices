@@ -1,6 +1,13 @@
 import { Link, useLocation } from 'react-router-dom';
 import { formatCurrency } from '../../services/api';
 
+const ORDER_STATUS_LABEL = {
+  PENDING: 'Chờ xác nhận',
+  CONFIRMED: 'Đã xác nhận',
+  COMPLETED: 'Hoàn thành',
+  CANCELLED: 'Đã hủy',
+};
+
 export default function OrderSuccessPage() {
   const { state } = useLocation();
   const order = state?.order;
@@ -22,7 +29,9 @@ export default function OrderSuccessPage() {
               <div><strong>Khách hàng:</strong> {order.customerName || 'Khách lẻ'}</div>
               <div>
                 <strong>Trạng thái:</strong>{' '}
-                <span className="badge badge-warning">{order.status}</span>
+                <span className="badge badge-warning">
+                  {ORDER_STATUS_LABEL[order.status] || order.status}
+                </span>
               </div>
             </div>
 

@@ -2,7 +2,14 @@ import { useEffect, useState } from 'react';
 import { orderService } from '../../services/orderService';
 import { formatCurrency, parseApiError } from '../../services/api';
 
-const STATUS_OPTIONS = ['PENDING', 'CONFIRMED', 'COMPLETED', 'CANCELLED'];
+const STATUS_OPTIONS = [
+  { value: 'PENDING', label: 'Chờ xác nhận' },
+  { value: 'CONFIRMED', label: 'Đã xác nhận' },
+  { value: 'COMPLETED', label: 'Hoàn thành' },
+  { value: 'CANCELLED', label: 'Đã hủy' },
+];
+
+const STATUS_LABEL = Object.fromEntries(STATUS_OPTIONS.map((o) => [o.value, o.label]));
 
 const STATUS_STYLE = {
   PENDING: 'badge-warning',
@@ -95,12 +102,12 @@ export default function OrdersPage() {
                     <td>
                       <select
                         className="form-control"
-                        style={{ padding: '4px 8px', width: 140 }}
+                        style={{ padding: '4px 8px', width: 150 }}
                         value={o.status}
                         onChange={(e) => handleStatusChange(o.id, e.target.value)}
                       >
                         {STATUS_OPTIONS.map((st) => (
-                          <option key={st} value={st}>{st}</option>
+                          <option key={st.value} value={st.value}>{st.label}</option>
                         ))}
                       </select>
                     </td>
@@ -134,7 +141,7 @@ export default function OrdersPage() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
               <h2>Chi tiết phiếu #{selectedOrder.id}</h2>
               <span className={`badge ${STATUS_STYLE[selectedOrder.status] || 'badge-info'}`}>
-                {selectedOrder.status}
+                {STATUS_LABEL[selectedOrder.status] || selectedOrder.status}
               </span>
             </div>
             <p><strong>Bàn:</strong> {selectedOrder.tableNumber || 'Mang đi'}</p>

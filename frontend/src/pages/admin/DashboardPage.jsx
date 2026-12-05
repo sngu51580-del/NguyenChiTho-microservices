@@ -6,6 +6,13 @@ import { tableService } from '../../services/tableService';
 import { orderService } from '../../services/orderService';
 import { formatCurrency, parseApiError } from '../../services/api';
 
+const ORDER_STATUS = {
+  PENDING: { label: 'Chờ xác nhận', cls: 'badge-warning' },
+  CONFIRMED: { label: 'Đã xác nhận', cls: 'badge-info' },
+  COMPLETED: { label: 'Hoàn thành', cls: 'badge-success' },
+  CANCELLED: { label: 'Đã hủy', cls: 'badge-danger' },
+};
+
 export default function DashboardPage() {
   const [stats, setStats] = useState({
     categories: 0,
@@ -108,7 +115,11 @@ export default function DashboardPage() {
                     <td>{o.tableNumber || 'Mang đi'}</td>
                     <td>{o.customerName || 'Khách lẻ'}</td>
                     <td><strong>{formatCurrency(o.totalAmount)}</strong></td>
-                    <td><span className="badge badge-info">{o.status}</span></td>
+                    <td>
+                      <span className={`badge ${ORDER_STATUS[o.status]?.cls || 'badge-info'}`}>
+                        {ORDER_STATUS[o.status]?.label || o.status}
+                      </span>
+                    </td>
                   </tr>
                 ))
               )}

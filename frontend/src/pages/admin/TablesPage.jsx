@@ -185,9 +185,9 @@ export default function TablesPage() {
                   value={form.status}
                   onChange={(e) => setForm({ ...form, status: e.target.value })}
                 >
-                  <option value="AVAILABLE">AVAILABLE (Trống)</option>
-                  <option value="OCCUPIED">OCCUPIED (Đang có khách)</option>
-                  <option value="RESERVED">RESERVED (Đã đặt trước)</option>
+                  <option value="AVAILABLE">Trống</option>
+                  <option value="OCCUPIED">Đang có khách</option>
+                  <option value="RESERVED">Đã đặt trước</option>
                 </select>
                 {fieldErrors.status && <span className="field-error">{fieldErrors.status}</span>}
               </div>
