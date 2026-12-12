@@ -33,6 +33,10 @@ export default function MenuItemCard({ item, onAdd }) {
           </div>
         )}
         <p className="menu-card-desc">{item.description || 'Thức uống pha chế tươi mỗi ngày.'}</p>
+        <div style={{ fontSize: '0.8rem', color: 'var(--muted)', display: 'flex', justifyContent: 'space-between' }}>
+          <span>Còn: <strong>{item.stockQuantity ?? 50}</strong> suất</span>
+          <span>Đã bán: <strong>{item.soldCount ?? 0}</strong></span>
+        </div>
         <div className="menu-card-footer">
           <span className="price">{formatCurrency(item.price)}</span>
           <button

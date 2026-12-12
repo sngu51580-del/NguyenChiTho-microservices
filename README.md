@@ -42,7 +42,17 @@ NguyenChiTho-microservices/
   - `GET/POST/PUT/DELETE /api/orders`, `PATCH /api/orders/{id}/status`, `GET /api/orders/menu-item/{id}`
   - `GET/POST/PUT/DELETE /api/order-items`
 
-### 3. Frontend ReactJS (`frontend/`, Port `5173`)
+### 3. Giao tiếp bất đồng bộ với RabbitMQ (Lab 04)
+- **RabbitMQ Server:** AMQP `localhost:5672`, Management UI `http://localhost:15672` (`guest` / `guest`).
+- **Câu A & C (`order-service`):**
+  - `@EnableAsync`, `EmailService` (`// @Async`), `AsyncDemoController` (`POST /api/demo/order` nhận JSON `EmailMessage`), `EmailProducer`, `EmailConsumer`, Queue `email.queue` (Default Exchange) với `JacksonJsonMessageConverter`.
+- **Câu D (Giao tiếp bất đồng bộ giữa 2 Microservices `order-service` → `menu-service`):**
+  - **Nghiệp vụ:** Khi khách đặt món (`POST /api/orders`), `order-service` gọi đồng bộ `RestClient` lấy giá từ `menu-service`, lưu đơn vào SQL Server, rồi gửi JSON `OrderCreatedEvent` qua RabbitMQ. `menu-service` lắng nghe, kiểm tra dữ liệu hợp lệ, trừ `stockQuantity`, tăng `soldCount` và tự chuyển `available = false` nếu hết suất.
+  - **Exchange:** `cafe.order.exchange` (`DirectExchange`)
+  - **Queue:** `menu.order.created.queue`
+  - **Routing Key:** `order.created`
+
+### 4. Frontend ReactJS (`frontend/`, Port `5173`)
 - **Client (`/`, `/menu`, `/order-success`):** Xem thực đơn, lọc theo danh mục, tìm kiếm, thêm vào phiếu gọi món (giỏ hàng), chọn bàn/mang đi, gửi đặt món sang `order-service`.
 - **Admin (`/admin`, `/admin/categories`, `/admin/menu-items`, `/admin/tables`, `/admin/orders`):** Tổng quan doanh thu/số liệu, CRUD đầy đủ Danh mục, Thực đơn, Bàn, Phiếu gọi món (đổi trạng thái, xem chi tiết), hiển thị lỗi Validation từ Backend.
 

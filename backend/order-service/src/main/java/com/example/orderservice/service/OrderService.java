@@ -7,6 +7,7 @@ import com.example.orderservice.entity.Order;
 import com.example.orderservice.entity.OrderItem;
 import com.example.orderservice.exception.BadRequestException;
 import com.example.orderservice.exception.ResourceNotFoundException;
+import com.example.orderservice.messaging.OrderEventProducer;
 import com.example.orderservice.repository.CafeTableRepository;
 import com.example.orderservice.repository.OrderRepository;
 import org.springframework.stereotype.Service;
@@ -23,15 +24,18 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final CafeTableRepository cafeTableRepository;
     private final MenuClient menuClient;
+    private final OrderEventProducer orderEventProducer;
 
     public OrderService(
             OrderRepository orderRepository,
             CafeTableRepository cafeTableRepository,
-            MenuClient menuClient
+            MenuClient menuClient,
+            OrderEventProducer orderEventProducer
     ) {
         this.orderRepository = orderRepository;
         this.cafeTableRepository = cafeTableRepository;
         this.menuClient = menuClient;
+        this.orderEventProducer = orderEventProducer;
     }
 
     /**
@@ -117,6 +121,24 @@ public class OrderService {
         }
 
         Order saved = orderRepository.save(order);
+
+        // Lab 04 (Câu D): Gửi sự kiện bất đồng bộ sang Menu Service qua RabbitMQ để cập nhật tồn kho & lượt bán
+        List<OrderCreatedEvent.OrderItemEvent> itemEvents = saved.getOrderItems().stream()
+                .map(it -> new OrderCreatedEvent.OrderItemEvent(
+                        it.getMenuItemId(),
+                        it.getMenuItemName(),
+                        it.getQuantity()
+                ))
+                .toList();
+        OrderCreatedEvent event = new OrderCreatedEvent(
+                saved.getId(),
+                saved.getCustomerName(),
+                saved.getTotalAmount(),
+                saved.getOrderTime(),
+                itemEvents
+        );
+        orderEventProducer.sendOrderCreated(event);
+
         return toResponse(saved);
     }
 

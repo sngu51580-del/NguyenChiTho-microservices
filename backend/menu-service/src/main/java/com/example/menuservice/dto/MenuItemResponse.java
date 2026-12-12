@@ -9,6 +9,8 @@ public record MenuItemResponse(
         BigDecimal price,
         String imageUrl,
         Boolean available,
+        Integer stockQuantity,
+        Integer soldCount,
         Long categoryId,
         String categoryName
 ) {

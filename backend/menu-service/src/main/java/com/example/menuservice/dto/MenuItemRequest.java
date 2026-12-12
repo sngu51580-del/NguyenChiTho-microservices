@@ -1,5 +1,6 @@
 package com.example.menuservice.dto;
 
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -24,6 +25,9 @@ public record MenuItemRequest(
         String imageUrl,
 
         Boolean available,
+
+        @Min(value = 0, message = "Số lượng tồn không được âm")
+        Integer stockQuantity,
 
         @NotNull(message = "Phải chọn danh mục")
         @Positive(message = "Mã danh mục không hợp lệ")

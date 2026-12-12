@@ -9,6 +9,7 @@ const EMPTY_FORM = {
   price: '',
   imageUrl: '',
   available: true,
+  stockQuantity: 50,
   categoryId: '',
 };
 
@@ -55,6 +56,7 @@ export default function MenuItemsPage() {
       price: item.price ?? '',
       imageUrl: item.imageUrl || '',
       available: item.available !== false,
+      stockQuantity: item.stockQuantity ?? 50,
       categoryId: item.categoryId ? String(item.categoryId) : '',
     });
     setFormError('');
@@ -73,6 +75,7 @@ export default function MenuItemsPage() {
       price: form.price === '' ? null : Number(form.price),
       imageUrl: form.imageUrl || null,
       available: form.available,
+      stockQuantity: form.stockQuantity === '' ? 50 : Number(form.stockQuantity),
       categoryId: form.categoryId ? Number(form.categoryId) : null,
     };
     try {
@@ -139,6 +142,7 @@ export default function MenuItemsPage() {
                   <th>Tên món</th>
                   <th>Danh mục</th>
                   <th>Đơn giá</th>
+                  <th>Tồn / Đã bán</th>
                   <th>Trạng thái</th>
                   <th>Thao tác</th>
                 </tr>
@@ -155,6 +159,9 @@ export default function MenuItemsPage() {
                     </td>
                     <td>{it.categoryName || '—'}</td>
                     <td className="price">{formatCurrency(it.price)}</td>
+                    <td>
+                      <strong>{it.stockQuantity ?? 50}</strong> / {it.soldCount ?? 0}
+                    </td>
                     <td>
                       {it.available ? (
                         <span className="badge badge-success">Còn món</span>
@@ -221,6 +228,20 @@ export default function MenuItemsPage() {
                   onChange={(e) => setForm({ ...form, price: e.target.value })}
                 />
                 {fieldErrors.price && <span className="field-error">{fieldErrors.price}</span>}
+              </div>
+
+              <div className="form-group">
+                <label>Số lượng tồn (suất)</label>
+                <input
+                  type="number"
+                  min="0"
+                  className="form-control"
+                  value={form.stockQuantity}
+                  onChange={(e) => setForm({ ...form, stockQuantity: e.target.value })}
+                />
+                {fieldErrors.stockQuantity && (
+                  <span className="field-error">{fieldErrors.stockQuantity}</span>
+                )}
               </div>
 
               <div className="form-group">

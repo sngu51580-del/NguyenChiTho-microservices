@@ -32,6 +32,12 @@ public class MenuItem {
     @Column(nullable = false)
     private Boolean available = true;
 
+    @Column(name = "stock_quantity")
+    private Integer stockQuantity = 50;
+
+    @Column(name = "sold_count")
+    private Integer soldCount = 0;
+
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "category_id")
     private Category category;
@@ -95,6 +101,22 @@ public class MenuItem {
 
     public void setAvailable(Boolean available) {
         this.available = available;
+    }
+
+    public Integer getStockQuantity() {
+        return stockQuantity;
+    }
+
+    public void setStockQuantity(Integer stockQuantity) {
+        this.stockQuantity = stockQuantity;
+    }
+
+    public Integer getSoldCount() {
+        return soldCount;
+    }
+
+    public void setSoldCount(Integer soldCount) {
+        this.soldCount = soldCount;
     }
 
     public Category getCategory() {
