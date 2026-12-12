@@ -39,3 +39,7 @@ JOIN categories c ON c.name = v.cat_name
 WHERE NOT EXISTS (
     SELECT 1 FROM menu_items m WHERE m.name = v.name
 );
+
+-- Đảm bảo các món đều có số lượng tồn mặc định (Lab 04)
+UPDATE menu_items SET stock_quantity = 50 WHERE stock_quantity IS NULL;
+UPDATE menu_items SET sold_count = 0 WHERE sold_count IS NULL;
