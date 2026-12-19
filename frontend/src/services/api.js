@@ -10,11 +10,16 @@ export const orderApi = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
-/**
- * Chuẩn hóa lỗi trả về từ Spring Boot GlobalExceptionHandler:
- * - Validation 400: { message: "Dữ liệu không hợp lệ", errors: { field: msg } }
- * - Business/404/503: { message: "..." }
- */
+export const paymentApi = axios.create({
+  baseURL: import.meta.env.VITE_PAYMENT_API_URL || 'http://localhost:8083/api',
+  headers: { 'Content-Type': 'application/json' },
+});
+
+export const customerApi = axios.create({
+  baseURL: import.meta.env.VITE_CUSTOMER_API_URL || 'http://localhost:8084/api',
+  headers: { 'Content-Type': 'application/json' },
+});
+
 export function parseApiError(err) {
   const data = err?.response?.data;
   if (data && typeof data === 'object') {

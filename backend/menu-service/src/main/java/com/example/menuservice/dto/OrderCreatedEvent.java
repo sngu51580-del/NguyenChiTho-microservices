@@ -6,11 +6,9 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/**
- * Sự kiện đơn hàng mới nhận bất đồng bộ từ Order Service qua RabbitMQ (Lab 04 - Câu D).
- */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record OrderCreatedEvent(
+        String eventId,
         Long orderId,
         String customerName,
         BigDecimal totalAmount,

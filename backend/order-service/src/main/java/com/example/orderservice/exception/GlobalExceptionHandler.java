@@ -1,5 +1,8 @@
 package com.example.orderservice.exception;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.amqp.AmqpException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -83,8 +86,18 @@ public class GlobalExceptionHandler {
     // Service phụ thuộc trả về lỗi HTTP khác (4xx/5xx)
     @ExceptionHandler(RestClientResponseException.class)
     public ResponseEntity<?> handleDependentError(RestClientResponseException ex) {
+        LoggerFactory.getLogger(GlobalExceptionHandler.class).error("RestClient error: {}", ex.getStatusCode());
         return ResponseEntity
                 .status(HttpStatus.BAD_GATEWAY)
                 .body(Map.of("message", "Lỗi khi giao tiếp với Service phụ thuộc: " + ex.getStatusCode()));
+    }
+
+    // Lỗi kết nối RabbitMQ
+    @ExceptionHandler(AmqpException.class)
+    public ResponseEntity<?> handleRabbitError(AmqpException ex) {
+        LoggerFactory.getLogger(GlobalExceptionHandler.class).error("RabbitMQ error: {}", ex.getMessage());
+        return ResponseEntity
+                .status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(Map.of("message", "Không thể kết nối đến RabbitMQ Server"));
     }
 }

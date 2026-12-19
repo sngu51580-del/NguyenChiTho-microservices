@@ -5,10 +5,14 @@ import com.example.menuservice.dto.MenuItemResponse;
 import com.example.menuservice.dto.OrderCreatedEvent;
 import com.example.menuservice.entity.Category;
 import com.example.menuservice.entity.MenuItem;
+import com.example.menuservice.entity.ProcessedEvent;
 import com.example.menuservice.exception.BadRequestException;
 import com.example.menuservice.exception.ResourceNotFoundException;
 import com.example.menuservice.repository.CategoryRepository;
 import com.example.menuservice.repository.MenuItemRepository;
+import com.example.menuservice.repository.ProcessedEventRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,12 +21,20 @@ import java.util.List;
 @Service
 public class MenuItemService {
 
+    private static final Logger log = LoggerFactory.getLogger(MenuItemService.class);
+
     private final MenuItemRepository repository;
     private final CategoryRepository categoryRepository;
+    private final ProcessedEventRepository processedEventRepository;
 
-    public MenuItemService(MenuItemRepository repository, CategoryRepository categoryRepository) {
+    public MenuItemService(
+            MenuItemRepository repository,
+            CategoryRepository categoryRepository,
+            ProcessedEventRepository processedEventRepository
+    ) {
         this.repository = repository;
         this.categoryRepository = categoryRepository;
+        this.processedEventRepository = processedEventRepository;
     }
 
     private MenuItemResponse toResponse(MenuItem item) {
@@ -111,22 +123,29 @@ public class MenuItemService {
     @Transactional
     public void processOrderCreated(OrderCreatedEvent event) {
         if (event == null || event.orderId() == null || event.items() == null || event.items().isEmpty()) {
-            System.err.println("[LỖI DỮ LIỆU] OrderCreatedEvent không hợp lệ, bỏ qua: " + event);
+            log.warn("[LỖI DỮ LIỆU] OrderCreatedEvent không hợp lệ, bỏ qua: {}", event);
+            return;
+        }
+
+        String eventId = (event.eventId() != null && !event.eventId().isBlank())
+                ? event.eventId()
+                : "ORD-" + event.orderId();
+        if (processedEventRepository.existsById(eventId)) {
+            log.info("[IDEMPOTENCY] Bỏ qua sự kiện đơn hàng đã xử lý trước đó: eventId={}", eventId);
             return;
         }
 
         for (OrderCreatedEvent.OrderItemEvent itemEvent : event.items()) {
             if (itemEvent == null || itemEvent.menuItemId() == null
                     || itemEvent.quantity() == null || itemEvent.quantity() <= 0) {
-                System.err.println("[LỖI DỮ LIỆU] Chi tiết món không hợp lệ trong đơn #"
-                        + event.orderId() + ": " + itemEvent);
+                log.warn("[LỖI DỮ LIỆU] Chi tiết món không hợp lệ trong đơn #{}: {}", event.orderId(), itemEvent);
                 continue;
             }
 
             MenuItem menuItem = repository.findById(itemEvent.menuItemId()).orElse(null);
             if (menuItem == null) {
-                System.err.println("[LỖI DỮ LIỆU] Không tìm thấy món id=" + itemEvent.menuItemId()
-                        + " trong menu_db cho đơn #" + event.orderId());
+                log.warn("[LỖI DỮ LIỆU] Không tìm thấy món id={} trong menu_db cho đơn #{}",
+                        itemEvent.menuItemId(), event.orderId());
                 continue;
             }
 
@@ -141,9 +160,10 @@ public class MenuItemService {
             }
             repository.save(menuItem);
 
-            System.out.println("MenuService - Đã cập nhật món '" + menuItem.getName()
-                    + "' (Đơn #" + event.orderId() + "): tồn " + currentStock + " -> " + newStock
-                    + ", đã bán=" + menuItem.getSoldCount());
+            log.info("MenuService - Cập nhật món '{}' (Đơn #{}): tồn {} -> {}, đã bán={}",
+                    menuItem.getName(), event.orderId(), currentStock, newStock, menuItem.getSoldCount());
         }
+
+        processedEventRepository.save(new ProcessedEvent(eventId));
     }
 }

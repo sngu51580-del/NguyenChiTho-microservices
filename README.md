@@ -1,76 +1,42 @@
 # Hệ Thống Quản Lý Quán Nước / Cafe / Trà Sữa (Microservices)
 
-Đồ án môn học **Lập trình Web 3 – Spring Boot & Microservices**.
+Đồ án môn **Lập trình Web 3 – Spring Boot & Microservices (Giai đoạn 1 – Lab 01 → Lab 05)**.
+
+## 1. Thông tin sinh viên & Đề tài
 - **Sinh viên thực hiện:** Nguyễn Chí Thọ
-- **Đề tài:** Quản lý quán nước / Cafe / Trà sữa
+- **MSSV:** `2124110260`
+- **Đề tài:** Hệ thống Quản lý Quán nước / Cafe / Trà sữa
 
-## Cấu trúc thư mục
+## 2. Danh sách Microservices, Port và Database
 
-```text
-NguyenChiTho-microservices/
-├── backend/
-│   ├── menu-service/          # Port 8081 - MySQL (menu_db)
-│   └── order-service/         # Port 8082 - SQL Server (order_db)
-├── database/
-│   ├── menu_db_seed.sql       # Dữ liệu mẫu MySQL (5 danh mục, 15 món)
-│   └── order_db_seed.sql      # Dữ liệu mẫu SQL Server (8 bàn)
-├── frontend/                  # ReactJS (Vite) - Port 5173 (Client + Admin)
-├── run-menu-service.bat       # Khởi động menu-service
-├── run-order-service.bat      # Khởi động order-service
-├── run-frontend.bat           # Khởi động Frontend ReactJS
-├── .gitignore
-└── README.md
-```
+| STT | Microservice | Port | Database | Chức năng chính |
+| :-: | :--- | :-: | :--- | :--- |
+| 1 | `menu-service` | `8081` | MySQL (`menu_db`) | Danh mục, thực đơn, tồn kho/lượt bán, Idempotency, `@Scheduled` cảnh báo sắp hết suất |
+| 2 | `order-service` | `8082` | SQL Server (`order_db`) | Quản lý bàn, phiếu gọi món, chi tiết món, `RestClient` kiểm tra giá/tồn, RabbitMQ |
+| 3 | `payment-service` | `8083` | MySQL (`payment_db`) | Hóa đơn & thanh toán (`CASH`, `BANK_TRANSFER`, `E_WALLET`), hoàn tiền, `RestClient` + RabbitMQ |
+| 4 | `customer-service` | `8084` | SQL Server (`customer_db`) | Khách hàng thành viên, tìm kiếm, tự động tích điểm & nâng hạng qua RabbitMQ |
+| 5 | `frontend` (ReactJS) | `5173` | — | Giao diện Client (`/menu`) + Admin CRUD (`/admin`) + Mock Authentication (`authService.js`) |
 
-## Các tính năng đã hoàn thành (Lab 02 + Lab 03)
+## 3. Công nghệ sử dụng
+- **Backend:** Java 17, Spring Boot 4.1.1, Spring Data JPA, Spring Validation, RestClient, Spring AMQP (RabbitMQ), SLF4J/Logback, `@Scheduled`.
+- **Message Broker:** RabbitMQ 4.4.1 (AMQP `5672`, Management UI `15672`).
+- **Database:** MySQL (XAMPP) & Microsoft SQL Server (mỗi Microservice quản lý Database riêng).
+- **Frontend:** ReactJS 18, Vite, React Router DOM, Axios.
 
-### 1. Menu Service (`backend/menu-service`, Port `8081`, MySQL `menu_db`)
-- **DTO & Validation:** `CategoryRequest/Response`, `MenuItemRequest/Response` (`jakarta.validation`).
-- **Exception Handling:** `ResourceNotFoundException`, `BadRequestException`, `GlobalExceptionHandler` (`@RestControllerAdvice` trả lỗi 404, 400 validation, 409).
-- **CORS:** `CorsConfig` cấu hình `app.cors.allowed-origins=http://localhost:5173`.
-- **REST API:**
-  - `GET/POST/PUT/DELETE /api/categories`
-  - `GET/POST/PUT/DELETE /api/menu-items` (hỗ trợ lọc `?categoryId=...`)
+## 4. Các chức năng & Quy trình nghiệp vụ đã hoàn thành
+1. **Quy trình 1 – Đặt món (`order-service` ↔ `menu-service`):**
+   - Đồng bộ (`RestClient`): lấy đơn giá chuẩn, kiểm tra `available` và chặn bán vượt `stockQuantity`.
+   - Bất đồng bộ (`RabbitMQ` – DirectExchange `cafe.order.exchange`, Routing Key `order.created`): `menu-service` tự trừ tồn kho, tăng lượt bán và tự chuyển `Tạm hết` khi tồn = 0 (có chống trùng lặp `processed_events`).
+2. **Quy trình 2 – Thanh toán & Tích điểm (`payment-service` → `order-service` + `customer-service`):**
+   - Đồng bộ (`RestClient`): kiểm tra đơn hợp lệ, chưa thanh toán và xác thực khách hàng thành viên.
+   - Bất đồng bộ (`RabbitMQ` – TopicExchange `cafe.payment.exchange`, Routing Key `payment.completed`): đồng thời cập nhật đơn sang `COMPLETED` + mở bàn `AVAILABLE` bên `order-service` và cộng điểm (1 điểm / 10.000đ) + nâng hạng (`BRONZE/SILVER/GOLD/VIP`) bên `customer-service`.
+3. **Tài liệu nộp bài trong thư mục `docs/`:**
+   - `docs/NguyenChiTho_MS_V2.docx` (Phân tích & thiết kế hệ thống V2)
+   - `docs/NguyenChiTho_2124110260.xlsx` (Bảng tự kiểm thử 3 sheet: `CRUD`, `Technical`, `Business`)
+   - `docs/NguyenChiTho_Lab05_Postman.json` (Postman Collection)
 
-### 2. Order Service (`backend/order-service`, Port `8082`, SQL Server `order_db`)
-- **Giao tiếp Microservices (RestClient):** `MenuClient` gọi sang `menu-service` qua cấu hình `services.menu.url=http://localhost:8081`.
-  - Endpoint thử nghiệm Câu B: `GET /api/orders/menu-item/{id}`
-  - Xử lý lỗi phụ thuộc: `404` khi món không tồn tại tại `menu-service`, `503` khi `menu-service` ngưng hoạt động, `502` khi lỗi bất ngờ.
-- **Đặt món giao dịch (`@Transactional` - Câu C):** `POST /api/orders` tự động gọi `MenuClient` lấy giá mới nhất, kiểm tra còn món, tính `subTotal` và `totalAmount`, cập nhật trạng thái bàn sang `OCCUPIED`.
-- **REST API:**
-  - `GET/POST/PUT/DELETE /api/tables`
-  - `GET/POST/PUT/DELETE /api/orders`, `PATCH /api/orders/{id}/status`, `GET /api/orders/menu-item/{id}`
-  - `GET/POST/PUT/DELETE /api/order-items`
-
-### 3. Giao tiếp bất đồng bộ với RabbitMQ (Lab 04)
-- **RabbitMQ Server:** AMQP `localhost:5672`, Management UI `http://localhost:15672` (`guest` / `guest`).
-- **Câu A & C (`order-service`):**
-  - `@EnableAsync`, `EmailService` (`// @Async`), `AsyncDemoController` (`POST /api/demo/order` nhận JSON `EmailMessage`), `EmailProducer`, `EmailConsumer`, Queue `email.queue` (Default Exchange) với `JacksonJsonMessageConverter`.
-- **Câu D (Giao tiếp bất đồng bộ giữa 2 Microservices `order-service` → `menu-service`):**
-  - **Nghiệp vụ:** Khi khách đặt món (`POST /api/orders`), `order-service` gọi đồng bộ `RestClient` lấy giá từ `menu-service`, lưu đơn vào SQL Server, rồi gửi JSON `OrderCreatedEvent` qua RabbitMQ. `menu-service` lắng nghe, kiểm tra dữ liệu hợp lệ, trừ `stockQuantity`, tăng `soldCount` và tự chuyển `available = false` nếu hết suất.
-  - **Exchange:** `cafe.order.exchange` (`DirectExchange`)
-  - **Queue:** `menu.order.created.queue`
-  - **Routing Key:** `order.created`
-
-### 4. Frontend ReactJS (`frontend/`, Port `5173`)
-- **Client (`/`, `/menu`, `/order-success`):** Xem thực đơn, lọc theo danh mục, tìm kiếm, thêm vào phiếu gọi món (giỏ hàng), chọn bàn/mang đi, gửi đặt món sang `order-service`.
-- **Admin (`/admin`, `/admin/categories`, `/admin/menu-items`, `/admin/tables`, `/admin/orders`):** Tổng quan doanh thu/số liệu, CRUD đầy đủ Danh mục, Thực đơn, Bàn, Phiếu gọi món (đổi trạng thái, xem chi tiết), hiển thị lỗi Validation từ Backend.
-
-## Hướng dẫn chạy hệ thống
-
-1. **Khởi động Database:** Bật MySQL (XAMPP) và SQL Server (`MSSQLSERVER`).
-2. **Nạp dữ liệu mẫu (nếu cần):**
-   ```powershell
-   Get-Content -Raw -Encoding UTF8 database\menu_db_seed.sql | C:\xampp\mysql\bin\mysql.exe -u root --default-character-set=utf8mb4
-   sqlcmd -S localhost -U sa -P 123456 -f 65001 -i database\order_db_seed.sql
-   ```
-3. **Chạy 2 Microservices:** Nhấp đúp `run-menu-service.bat` (8081) và `run-order-service.bat` (8082).
-4. **Chạy Frontend:** Nhấp đúp `run-frontend.bat` hoặc chạy:
-   ```powershell
-   cd frontend
-   npm install
-   npm run dev
-   ```
-   Truy cập:
-   - Khách hàng: `http://localhost:5173`
-   - Quản trị Admin: `http://localhost:5173/admin`
+## 5. Hướng dẫn khởi động nhanh
+1. Bật **MySQL (XAMPP)** và **SQL Server (`MSSQLSERVER`)**.
+2. Nhấp đúp lần lượt các file `.bat` ở thư mục gốc:
+   - `run-rabbitmq.bat` → `run-menu-service.bat` → `run-order-service.bat` → `run-payment-service.bat` → `run-customer-service.bat` → `run-frontend.bat`
+3. Truy cập: Khách hàng `http://localhost:5173` | Quản trị `http://localhost:5173/admin` | RabbitMQ `http://localhost:15672`.

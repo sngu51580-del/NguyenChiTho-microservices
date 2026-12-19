@@ -9,6 +9,8 @@ import CategoriesPage from '../pages/admin/CategoriesPage';
 import MenuItemsPage from '../pages/admin/MenuItemsPage';
 import TablesPage from '../pages/admin/TablesPage';
 import OrdersPage from '../pages/admin/OrdersPage';
+import PaymentsPage from '../pages/admin/PaymentsPage';
+import CustomersPage from '../pages/admin/CustomersPage';
 
 export default function AppRoutes() {
   return (
@@ -27,6 +29,8 @@ export default function AppRoutes() {
         <Route path="menu-items" element={<MenuItemsPage />} />
         <Route path="tables" element={<TablesPage />} />
         <Route path="orders" element={<OrdersPage />} />
+        <Route path="payments" element={<PaymentsPage />} />
+        <Route path="customers" element={<CustomersPage />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

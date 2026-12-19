@@ -1,0 +1,130 @@
+{
+  "info": {
+    "name": "NguyenChiTho_2124110260_Lab05_Cafe_Microservices",
+    "description": "Postman Collection kiểm thử 4 Microservices (Menu 8081, Order 8082, Payment 8083, Customer 8084) + RestClient + RabbitMQ",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Menu Service (8081 - MySQL)",
+      "item": [
+        {
+          "name": "GET Danh sách danh mục",
+          "request": { "method": "GET", "url": "http://localhost:8081/api/categories" }
+        },
+        {
+          "name": "GET Danh sách thực đơn",
+          "request": { "method": "GET", "url": "http://localhost:8081/api/menu-items" }
+        },
+        {
+          "name": "GET Chi tiết món #1",
+          "request": { "method": "GET", "url": "http://localhost:8081/api/menu-items/1" }
+        },
+        {
+          "name": "POST Thêm món (Test Validation lỗi 400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"\",\n  \"price\": -1000\n}" },
+            "url": "http://localhost:8081/api/menu-items"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Order Service (8082 - SQL Server)",
+      "item": [
+        {
+          "name": "GET Danh sách bàn",
+          "request": { "method": "GET", "url": "http://localhost:8082/api/tables" }
+        },
+        {
+          "name": "GET [RestClient] Lấy món #1 từ Menu Service",
+          "request": { "method": "GET", "url": "http://localhost:8082/api/orders/menu-item/1" }
+        },
+        {
+          "name": "POST [RestClient + RabbitMQ] Tạo phiếu gọi món",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tableId\": 1,\n  \"customerName\": \"Nguyễn Chí Thọ\",\n  \"note\": \"Ít đá\",\n  \"items\": [\n    { \"menuItemId\": 1, \"quantity\": 2, \"note\": \"50% đường\" }\n  ]\n}"
+            },
+            "url": "http://localhost:8082/api/orders"
+          }
+        },
+        {
+          "name": "POST [Kiểm tra tồn kho] Đặt vượt tồn kho (400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tableId\": 1,\n  \"customerName\": \"Test Quá Tồn\",\n  \"items\": [\n    { \"menuItemId\": 1, \"quantity\": 999 }\n  ]\n}"
+            },
+            "url": "http://localhost:8082/api/orders"
+          }
+        },
+        {
+          "name": "POST [Lab 04 Demo] Gửi JSON EmailMessage qua RabbitMQ",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": 101,\n  \"customerName\": \"Nguyễn Chí Thọ\",\n  \"email\": \"tho@cafe.vn\",\n  \"content\": \"Xác nhận đơn hàng\"\n}"
+            },
+            "url": "http://localhost:8082/api/demo/order"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Payment Service (8083 - MySQL)",
+      "item": [
+        {
+          "name": "GET Danh sách hóa đơn thanh toán",
+          "request": { "method": "GET", "url": "http://localhost:8083/api/payments" }
+        },
+        {
+          "name": "POST [RestClient + RabbitMQ] Thanh toán đơn hàng & Tích điểm",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": 1,\n  \"customerId\": 1,\n  \"paymentMethod\": \"BANK_TRANSFER\",\n  \"note\": \"Thanh toán chuyển khoản\"\n}"
+            },
+            "url": "http://localhost:8083/api/payments"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Customer Service (8084 - SQL Server)",
+      "item": [
+        {
+          "name": "GET Danh sách khách hàng thành viên",
+          "request": { "method": "GET", "url": "http://localhost:8084/api/customers" }
+        },
+        {
+          "name": "GET Tìm khách hàng theo từ khóa",
+          "request": { "method": "GET", "url": "http://localhost:8084/api/customers?keyword=0901" }
+        },
+        {
+          "name": "POST Thêm khách hàng thành viên mới",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Nguyễn Văn An\",\n  \"phone\": \"0909111222\",\n  \"email\": \"vanan@gmail.com\"\n}"
+            },
+            "url": "http://localhost:8084/api/customers"
+          }
+        }
+      ]
+    }
+  ]
+}

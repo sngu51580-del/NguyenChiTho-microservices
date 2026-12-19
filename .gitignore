@@ -3,5 +3,6 @@ target/
 .vscode/
 .env
 *.log
+logs/
 node_modules/
 dist/

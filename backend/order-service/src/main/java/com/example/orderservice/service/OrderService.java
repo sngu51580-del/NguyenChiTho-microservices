@@ -5,11 +5,15 @@ import com.example.orderservice.dto.*;
 import com.example.orderservice.entity.CafeTable;
 import com.example.orderservice.entity.Order;
 import com.example.orderservice.entity.OrderItem;
+import com.example.orderservice.entity.ProcessedEvent;
 import com.example.orderservice.exception.BadRequestException;
 import com.example.orderservice.exception.ResourceNotFoundException;
 import com.example.orderservice.messaging.OrderEventProducer;
 import com.example.orderservice.repository.CafeTableRepository;
 import com.example.orderservice.repository.OrderRepository;
+import com.example.orderservice.repository.ProcessedEventRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.HttpClientErrorException;
@@ -17,23 +21,29 @@ import org.springframework.web.client.HttpClientErrorException;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
 
 @Service
 public class OrderService {
 
+    private static final Logger log = LoggerFactory.getLogger(OrderService.class);
+
     private final OrderRepository orderRepository;
     private final CafeTableRepository cafeTableRepository;
+    private final ProcessedEventRepository processedEventRepository;
     private final MenuClient menuClient;
     private final OrderEventProducer orderEventProducer;
 
     public OrderService(
             OrderRepository orderRepository,
             CafeTableRepository cafeTableRepository,
+            ProcessedEventRepository processedEventRepository,
             MenuClient menuClient,
             OrderEventProducer orderEventProducer
     ) {
         this.orderRepository = orderRepository;
         this.cafeTableRepository = cafeTableRepository;
+        this.processedEventRepository = processedEventRepository;
         this.menuClient = menuClient;
         this.orderEventProducer = orderEventProducer;
     }
@@ -96,6 +106,10 @@ public class OrderService {
             if (Boolean.FALSE.equals(menuItem.available())) {
                 throw new BadRequestException("Món '" + menuItem.name() + "' hiện đang tạm hết");
             }
+            if (menuItem.stockQuantity() != null && itemReq.quantity() > menuItem.stockQuantity()) {
+                throw new BadRequestException("Món '" + menuItem.name() + "' chỉ còn "
+                        + menuItem.stockQuantity() + " suất, không đủ số lượng yêu cầu");
+            }
 
             BigDecimal unitPrice = menuItem.price();
             BigDecimal subTotal = unitPrice.multiply(BigDecimal.valueOf(itemReq.quantity()));
@@ -131,6 +145,7 @@ public class OrderService {
                 ))
                 .toList();
         OrderCreatedEvent event = new OrderCreatedEvent(
+                "ORD-" + saved.getId() + "-" + UUID.randomUUID().toString().substring(0, 8),
                 saved.getId(),
                 saved.getCustomerName(),
                 saved.getTotalAmount(),
@@ -138,6 +153,8 @@ public class OrderService {
                 itemEvents
         );
         orderEventProducer.sendOrderCreated(event);
+        log.info("Đã tạo phiếu gọi món #{} (tổng={}) và gửi OrderCreatedEvent eventId={}",
+                saved.getId(), saved.getTotalAmount(), event.eventId());
 
         return toResponse(saved);
     }
@@ -146,6 +163,10 @@ public class OrderService {
     public OrderResponse update(Long id, OrderUpdateRequest request) {
         Order existing = orderRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu gọi món có id: " + id));
+
+        if ("COMPLETED".equals(existing.getStatus())) {
+            throw new BadRequestException("Không thể chỉnh sửa phiếu gọi món đã hoàn thành");
+        }
 
         if (request.tableId() != null) {
             CafeTable newTable = cafeTableRepository.findById(request.tableId())
@@ -187,12 +208,49 @@ public class OrderService {
     public void delete(Long id) {
         Order existing = orderRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu gọi món có id: " + id));
+        if ("COMPLETED".equals(existing.getStatus())) {
+            throw new BadRequestException("Không thể xóa phiếu gọi món đã hoàn thành");
+        }
         if (existing.getTable() != null) {
             CafeTable table = existing.getTable();
             table.setStatus("AVAILABLE");
             cafeTableRepository.save(table);
         }
         orderRepository.delete(existing);
+    }
+
+    /**
+     * Lab 05: Nhận sự kiện thanh toán thành công từ Payment Service qua RabbitMQ:
+     * - Chống xử lý trùng lặp bằng bảng processed_events (Idempotency)
+     * - Tự động cập nhật trạng thái đơn sang COMPLETED và giải phóng bàn sang AVAILABLE
+     */
+    @Transactional
+    public void completeOrderFromPayment(PaymentCompletedEvent event) {
+        if (event == null || event.eventId() == null || event.orderId() == null) {
+            log.warn("[LỖI DỮ LIỆU] PaymentCompletedEvent không hợp lệ: {}", event);
+            return;
+        }
+        if (processedEventRepository.existsById(event.eventId())) {
+            log.info("[IDEMPOTENCY] Bỏ qua sự kiện thanh toán đã xử lý: eventId={}", event.eventId());
+            return;
+        }
+
+        Order order = orderRepository.findById(event.orderId()).orElse(null);
+        if (order == null) {
+            log.warn("Không tìm thấy phiếu gọi món #{} để hoàn tất sau thanh toán", event.orderId());
+            return;
+        }
+
+        order.setStatus("COMPLETED");
+        if (order.getTable() != null) {
+            CafeTable table = order.getTable();
+            table.setStatus("AVAILABLE");
+            cafeTableRepository.save(table);
+        }
+        orderRepository.save(order);
+        processedEventRepository.save(new ProcessedEvent(event.eventId()));
+        log.info("OrderService - Đã tự động chuyển đơn #{} sang COMPLETED và mở bàn sau khi thanh toán #{}",
+                order.getId(), event.paymentId());
     }
 
     private OrderResponse toResponse(Order order) {

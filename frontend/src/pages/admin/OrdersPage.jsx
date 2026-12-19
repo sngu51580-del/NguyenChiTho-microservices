@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { orderService } from '../../services/orderService';
 import { formatCurrency, parseApiError } from '../../services/api';
 
@@ -111,7 +112,15 @@ export default function OrdersPage() {
                         ))}
                       </select>
                     </td>
-                    <td style={{ display: 'flex', gap: 6 }}>
+                    <td style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      {(o.status === 'PENDING' || o.status === 'CONFIRMED') && (
+                        <Link
+                          to={`/admin/payments?orderId=${o.id}`}
+                          className="btn btn-primary btn-sm"
+                        >
+                          Thanh toán
+                        </Link>
+                      )}
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
@@ -122,6 +131,8 @@ export default function OrdersPage() {
                       <button
                         type="button"
                         className="btn btn-danger btn-sm"
+                        disabled={o.status === 'COMPLETED'}
+                        title={o.status === 'COMPLETED' ? 'Không thể xóa đơn đã hoàn thành' : 'Xóa đơn'}
                         onClick={() => handleDelete(o)}
                       >
                         Xóa
